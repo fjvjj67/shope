@@ -24,7 +24,8 @@ function makeDb(sb) {
     retryTimer = null;
   function ensureChannel() {
     if (chan) return;
-    chan = sb
+    let me = null;
+    me = chan = sb
       .channel('docs-all')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, p => {
         const row = p.new && p.new.col ? p.new : p.old;
@@ -35,15 +36,16 @@ function makeDb(sb) {
         emit(row.col);
       })
       .subscribe(status => {
+        if (chan !== me) return; // old channel we closed ourselves -> ignore its CLOSED
         if (status === 'SUBSCRIBED') refreshAll();
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           // drop the broken channel and open a fresh one shortly (catch-up refresh happens on SUBSCRIBED)
           clearTimeout(retryTimer);
           retryTimer = setTimeout(() => {
-            try {
-              sb.removeChannel(chan);
-            } catch (e) {}
             chan = null;
+            try {
+              sb.removeChannel(me);
+            } catch (e) {}
             ensureChannel();
           }, 3000);
         }
